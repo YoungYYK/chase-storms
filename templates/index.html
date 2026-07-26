@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>气象监测及暴雨预警系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        /* ===== CSS 变量（主题） ===== */
+        :root {
+            --bg: #f1f5f9;
+            --text: #0f172a;
+            --card-bg: #ffffff;
+            --card-shadow: 0 4px 16px rgba(0,0,0,0.06);
+            --border-radius: 16px;
+            --primary: #2563eb;
+            --success: #16a34a;
+            --danger: #dc2626;
+            --warning: #f59e0b;
+            --muted: #64748b;
+            --font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        [data-theme="dark"] {
+            --bg: #0b1120;
+            --text: #e2e8f0;
+            --card-bg: #1e293b;
+            --card-shadow: 0 4px 16px rgba(0,0,0,0.4);
+            --muted: #94a3b8;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            transition: background 0.3s, color 0.3s;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container { max-width: 1280px; margin: 0 auto; }
+
+        /* ===== 顶部导航 ===== */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0 24px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--primary), #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+        }
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .header-actions button {
+            background: var(--card-bg);
+            border: none;
+            padding: 8px 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-size: 15px;
+            box-shadow: var(--card-shadow);
+            color: var(--text);
+            transition: 0.2s;
+        }
+        .header-actions button:hover { transform: translateY(-2px); }
+        .theme-toggle { font-size: 20px; background: transparent !important; box-shadow: none !important; }
+
+        /* ===== 卡片网格 ===== */
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 18px;
+            margin-bottom: 20px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            padding: 18px 22px;
+            box-shadow: var(--card-shadow);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+        .card-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            margin-bottom: 10px;
+        }
+        .card-value {
+            font-size: 30px;
+            font-weight: 700;
+            display: flex;
+            align-items: baseline;
+            gap: 4px;
+        }
+        .card-value small {
+            font-size: 16px;
+            font-weight: 400;
+            color: var(--muted);
+        }
+        .card-sub {
+            font-size: 14px;
+            color: var(--muted);
+            margin-top: 6px;
+        }
+        .flex-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 6px;
+        }
+        .flex-row span { font-size: 15px; }
+
+        /* 设备状态 */
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 6px;
+        }
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .status-dot.online { background: var(--success); }
+        .status-dot.offline { background: var(--danger); }
+        .status-dot.maybe { background: var(--warning); }
+
+        /* 湿球建议 */
+        .suggestion-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 8px;
+        }
+        .suggestion-item { font-size: 14px; }
+
+        /* ===== 图表区域 ===== */
+        .chart-wrapper {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            padding: 18px 16px 10px;
+            box-shadow: var(--card-shadow);
+            margin: 20px 0;
+        }
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+        .chart-header .label {
+            font-weight: 600;
+            font-size: 16px;
+            color: var(--text);
+        }
+        .chart-header select {
+            background: var(--bg);
+            border: 1px solid var(--muted);
+            border-radius: 8px;
+            padding: 5px 12px;
+            font-size: 14px;
+            color: var(--text);
+        }
+        #trendChart {
+            width: 100%;
+            height: 380px;
+        }
+
+        /* ===== 控制按钮 ===== */
+        .controls {
+            display: flex;
+            gap: 14px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin: 12px 0 8px;
+        }
+        .controls button {
+            padding: 10px 28px;
+            border: none;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 15px;
+            cursor: pointer;
+            transition: 0.15s;
+            box-shadow: var(--card-shadow);
+        }
+        .controls button:hover { transform: scale(1.02); }
+        .btn-start { background: var(--primary); color: white; }
+        .btn-end { background: var(--danger); color: white; }
+        .btn-start:disabled, .btn-end:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* ===== Toggle 开关 ===== */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 18px;
+            background: var(--card-bg);
+            border-radius: 40px;
+            box-shadow: var(--card-shadow);
+        }
+        .toggle-label {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text);
+            white-space: nowrap;
+        }
+        .toggle-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: #94a3b8;
+            border-radius: 24px;
+            transition: 0.25s;
+        }
+        .toggle-slider::before {
+            content: "";
+            position: absolute;
+            height: 18px;
+            width: 18px;
+            left: 3px;
+            bottom: 3px;
+            background: white;
+            border-radius: 50%;
+            transition: 0.25s;
+        }
+        .toggle-switch input:checked + .toggle-slider {
+            background: var(--danger);
+        }
+        .toggle-switch input:checked + .toggle-slider::before {
+            transform: translateX(20px);
+        }
+        #statusMsg {
+            font-size: 15px;
+            color: var(--muted);
+            min-height: 28px;
+        }
+
+        /* ===== 响应式 ===== */
+        @media (max-width: 640px) {
+            .header h1 { font-size: 22px; }
+            .card-value { font-size: 26px; }
+            .grid { grid-template-columns: 1fr; }
+            .controls button { flex: 1; text-align: center; }
+        }
+
+        .mt-1 { margin-top: 8px; }
+        .text-muted { color: var(--muted); font-size: 13px; }
+
+        /* 图例标记（暴雨事件线） */
+        .legend-mark {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .legend-mark .line {
+            width: 24px;
+            height: 2px;
+            background: var(--danger);
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <!-- 顶部 -->
+    <div class="header">
+        <h1>气象监测及暴雨预警系统</h1>
+        <div class="header-actions">
+            <button class="theme-toggle" id="themeToggle" title="切换主题">🌓</button>
+            <button id="refreshBtn">刷新</button>
+        </div>
+    </div>
+
+    <!-- 卡片区 -->
+    <div class="grid" id="dashboardCards"></div>
+
+    <!-- 控制按钮 -->
+    <div class="controls">
+        <button class="btn-start" id="rainStart">暴雨开始</button>
+        <button class="btn-end" id="rainEnd">暴雨结束</button>
+        <div class="toggle-row">
+            <span class="toggle-label">🔥 高温预警</span>
+            <label class="toggle-switch">
+                <input type="checkbox" id="highTempToggle" checked>
+                <span class="toggle-slider"></span>
+            </label>
+        </div>
+        <span id="statusMsg">等待操作</span>
+    </div>
+
+    <!-- 图表 -->
+    <div class="chart-wrapper">
+        <div class="chart-header">
+            <span class="label">环境趋势</span>
+            <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+                <span class="legend-mark"><span class="line"></span> 暴雨开始</span>
+                <select id="timeRange">
+                    <option value="5">5分钟</option>
+                    <option value="10">10分钟</option>
+                    <option value="30">30分钟</option>
+                    <option value="60" selected>1小时</option>
+                    <option value="120">2小时</option>
+                    <option value="180">3小时</option>
+                    <option value="360">6小时</option>
+                    <option value="720">12小时</option>
+                    <option value="1440">24小时</option>
+                    <option value="2880">48小时</option>
+                    <option value="4320">72小时</option>
+                    <option value="5760">四天</option>
+                    <option value="7200">五天</option>
+                    <option value="10080">一周</option>
+                    <option value="0">所有时间</option>
+                </select>
+            </div>
+        </div>
+        <div id="trendChart"></div>
+    </div>
+
+    <div class="text-muted" style="text-align:center; margin-top:8px;">
+        数据来自本地传感器 + OpenWeather
+    </div>
+</div>
+
+<script>
+    // ==================== ECharts 初始化 ====================
+    const chartDom = document.getElementById('trendChart');
+    const myChart = echarts.init(chartDom);
+
+    // 统一配色
+    const COLORS = {
+        localTemp: '#dc2626',
+        owmTemp: '#ea580c',
+        localHumid: '#2563eb',
+        owmHumid: '#0d9488',
+        pressure: '#1e293b',
+        wetBulb: '#7c3aed'
+    };
+
+    function getPressureColor() {
+        return document.documentElement.getAttribute('data-theme') === 'dark' ? '#94a3b8' : '#1e293b';
+    }
+
+    const option = {
+        tooltip: {
+            trigger: 'axis',
+            formatter: function(params) {
+                let res = params[0].axisValue + '<br/>';
+                params.forEach(p => {
+                    if (p.value !== null && p.value !== undefined && !isNaN(p.value)) {
+                        res += p.marker + ' ' + p.seriesName + ': ' + p.value.toFixed(2) + '<br/>';
+                    }
+                });
+                return res;
+            }
+        },
+        legend: {
+            data: ['本地温度', '室外温度', '本地湿度', '室外湿度', '气压', '湿球温度'],
+            top: 0,
+            right: 20,
+            textStyle: { color: '#94a3b8' }
+        },
+        grid: { left: 60, right: 30, top: 60, bottom: 50 },
+        xAxis: {
+            type: 'category',
+            boundaryGap: false,
+            axisLabel: { fontSize: 10, formatter: v => v.substring(11, 16) }
+        },
+        yAxis: [
+            {
+                type: 'value',
+                name: '温度 / 湿度',
+                nameTextStyle: { fontSize: 12 },
+                axisLabel: { fontSize: 10 }
+            },
+            {
+                type: 'value',
+                name: '气压 (hPa)',
+                nameTextStyle: { fontSize: 12 },
+                axisLabel: { fontSize: 10 },
+                min: function(v) { return Math.floor(v.min/10)*10 - 2; },
+                max: function(v) { return Math.ceil(v.max/10)*10 + 2; }
+            }
+        ],
+        dataZoom: [
+            { type: 'slider', start: 0, end: 100, bottom: 0, height: 16 },
+            { type: 'inside', start: 0, end: 100 }
+        ],
+        series: [
+            {
+                name: '本地温度',
+                type: 'line',
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { color: COLORS.localTemp, width: 2 },
+                itemStyle: { color: COLORS.localTemp },
+                areaStyle: { color: 'rgba(220,38,38,0.08)' }
+            },
+            {
+                name: '室外温度',
+                type: 'line',
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                connectNulls: true,
+                lineStyle: { color: COLORS.owmTemp, width: 2, type: 'dashed' },
+                itemStyle: { color: COLORS.owmTemp }
+            },
+            {
+                name: '本地湿度',
+                type: 'line',
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { color: COLORS.localHumid, width: 2 },
+                itemStyle: { color: COLORS.localHumid },
+                areaStyle: { color: 'rgba(37,99,235,0.08)' }
+            },
+            {
+                name: '室外湿度',
+                type: 'line',
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                connectNulls: true,
+                lineStyle: { color: COLORS.owmHumid, width: 2, type: 'dashed' },
+                itemStyle: { color: COLORS.owmHumid }
+            },
+            {
+                name: '气压',
+                type: 'line',
+                yAxisIndex: 1,
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { color: getPressureColor(), width: 2 },
+                itemStyle: { color: getPressureColor() },
+                areaStyle: { color: 'rgba(30,41,59,0.06)' }
+            },
+            {
+                name: '湿球温度',
+                type: 'line',
+                data: [],
+                smooth: true,
+                symbol: 'none',
+                lineStyle: { color: COLORS.wetBulb, width: 2 },
+                itemStyle: { color: COLORS.wetBulb }
+            }
+        ],
+        markLine: {
+            data: [],
+            silent: true,
+            label: {
+                formatter: '暴雨',
+                fontSize: 11,
+                color: '#dc2626',
+                position: 'insideEndTop'
+            },
+            lineStyle: { color: '#dc2626', type: 'solid', width: 1.5 }
+        }
+    };
+    myChart.setOption(option);
+
+    // 监听主题切换更新气压颜色
+    const observer = new MutationObserver(() => {
+        const color = getPressureColor();
+        myChart.setOption({
+            series: [
+                { lineStyle: { color } },
+                {},
+                {},
+                {},
+                { lineStyle: { color }, itemStyle: { color } },
+                {}
+            ]
+        });
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+    // ==================== DOM 引用 ====================
+    const dashboardGrid = document.getElementById('dashboardCards');
+    const statusMsg = document.getElementById('statusMsg');
+    const timeRangeSelect = document.getElementById('timeRange');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const highTempToggle = document.getElementById('highTempToggle');
+
+    // ==================== 高温预警开关 ====================
+    highTempToggle.addEventListener('change', () => {
+        const enabled = highTempToggle.checked;
+        fetch('/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ high_temp_alert_enabled: enabled })
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                statusMsg.innerText = enabled ? '🔥 高温预警已开启' : '🔕 高温预警已关闭';
+                setTimeout(() => statusMsg.innerText = '等待操作', 2000);
+            }
+        })
+        .catch(err => {
+            console.error('设置更新失败:', err);
+            highTempToggle.checked = !enabled;  // 恢复原状态
+        });
+    });
+
+    // ==================== 主题切换 ====================
+    const themeToggle = document.getElementById('themeToggle');
+    let darkMode = localStorage.getItem('theme') === 'dark';
+    if (darkMode) document.documentElement.setAttribute('data-theme', 'dark');
+    themeToggle.addEventListener('click', () => {
+        darkMode = !darkMode;
+        document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : '');
+        localStorage.setItem('theme', darkMode ? 'dark' : 'light');
+    });
+
+    // ==================== 辅助 ====================
+    function getSelectedMinutes() {
+        return parseInt(timeRangeSelect.value);
+    }
+
+    // ==================== 设备状态动态更新（秒数递增） ====================
+    let lastHeartbeatTime = null;      // Date 对象
+    let statusTimer = null;
+
+    function updateDeviceStatusDisplay() {
+        if (!lastHeartbeatTime) return;
+        const now = new Date();
+        const seconds = Math.floor((now - lastHeartbeatTime) / 1000);
+        const secondsAgo = Math.max(0, seconds);
+
+        // 找到 DOM 元素
+        const dot = document.getElementById('statusDot');
+        const text = document.getElementById('statusText');
+        const secondsEl = document.getElementById('statusSeconds');
+
+        if (!dot || !text || !secondsEl) return;
+
+        // 更新秒数显示
+        secondsEl.textContent = secondsAgo + 's前';
+
+        // 根据秒数更新状态（与后端逻辑一致）
+        let statusClass, statusLabel;
+        if (secondsAgo < 30) {
+            statusClass = 'online';
+            statusLabel = '在线';
+        } else if (secondsAgo < 300) {
+            statusClass = 'maybe';
+            statusLabel = '可能离线';
+        } else {
+            statusClass = 'offline';
+            statusLabel = '已离线';
+        }
+        dot.className = 'status-dot ' + statusClass;
+        text.textContent = statusLabel;
+    }
+
+    function startStatusTimer() {
+        if (statusTimer) clearInterval(statusTimer);
+        statusTimer = setInterval(updateDeviceStatusDisplay, 1000);
+    }
+
+    // ==================== 渲染卡片 ====================
+    function renderDashboard(data) {
+        const latest = data.latest;
+        const owm = data.owm;
+        const device = data.device;
+        const pressureChange = data.pressure_change;
+        const wb = data.wet_bulb;
+
+        // 同步高温预警开关状态
+        if (data.high_temp_alert_enabled !== undefined) {
+            highTempToggle.checked = data.high_temp_alert_enabled;
+        }
+
+        // 更新基准时间（用于动态秒数）
+        if (device && device.last_heartbeat) {
+            // 解析时间字符串，注意格式 "YYYY-MM-DD HH:MM:SS"
+            lastHeartbeatTime = new Date(device.last_heartbeat.replace(' ', 'T') + '+08:00');
+            // 如果解析失败，尝试直接 new Date()
+            if (isNaN(lastHeartbeatTime.getTime())) {
+                lastHeartbeatTime = new Date(device.last_heartbeat);
+            }
+        }
+
+        let html = '';
+
+        // 卡片1：本地传感器
+        html += `<div class="card">
+            <div class="card-title">本地传感器</div>
+            <div class="card-value">${latest ? latest.temperature.toFixed(1) : '--'}<small> °C</small></div>
+            <div class="flex-row">
+                <span>湿度 ${latest ? latest.humidity.toFixed(1) : '--'}%</span>
+                <span>气压 ${latest ? latest.pressure.toFixed(1) : '--'} hPa</span>
+            </div>
+            <div class="card-sub">更新于 ${latest ? latest.timestamp : '无数据'}</div>
+        </div>`;
+
+        // 卡片2：OpenWeather
+        html += `<div class="card">
+            <div class="card-title">OpenWeather</div>
+            <div class="card-value">${owm ? owm.temp.toFixed(1) : '--'}<small> °C</small></div>
+            <div class="flex-row">
+                <span>风速 ${owm ? owm.wind_speed.toFixed(1) : '--'} m/s</span>
+                <span>湿度 ${owm ? owm.humidity : '--'}%</span>
+            </div>
+            <div class="card-sub">${owm ? owm.timestamp : '暂无'}</div>
+        </div>`;
+
+        // 卡片3：气压变化 + 设备状态（带动态更新的id）
+        const changeVal = pressureChange !== null ? (pressureChange > 0 ? '+' : '') + pressureChange.toFixed(2) : '--';
+        const changeColor = pressureChange !== null && pressureChange < -2 ? '#dc2626' : 'inherit';
+        html += `<div class="card">
+            <div class="card-title">气压变化</div>
+            <div class="card-value" style="color:${changeColor};">${changeVal}<small> hPa (1h)</small></div>
+            <div class="status-indicator">
+                <span class="status-dot online" id="statusDot"></span>
+                <span id="statusText">在线</span>
+                <span style="font-size:14px; color:var(--muted);" id="statusSeconds">0s前</span>
+            </div>
+        </div>`;
+
+        // 卡片4：湿球温度
+        if (wb) {
+            html += `<div class="card">
+                <div class="card-title">湿球温度</div>
+                <div class="card-value">${wb.wet_bulb.toFixed(1)}<small> °C</small></div>
+                <div class="suggestion-list">
+                    <div class="suggestion-item">${wb.outdoor_suggestion}</div>
+                    <div class="suggestion-item">${wb.ac_suggestion}</div>
+                </div>
+                <div class="card-sub">舒适度：${wb.comfort_level}</div>
+            </div>`;
+        } else {
+            html += `<div class="card">
+                <div class="card-title">湿球温度</div>
+                <div class="card-value">--<small> °C</small></div>
+                <div class="card-sub">暂无数据</div>
+            </div>`;
+        }
+
+        dashboardGrid.innerHTML = html;
+
+        // 启动计时器（如果尚未启动）
+        if (!statusTimer) startStatusTimer();
+        // 立即更新一次显示
+        updateDeviceStatusDisplay();
+    }
+
+    // ==================== 获取仪表盘数据 ====================
+    function fetchDashboard() {
+        fetch('/dashboard')
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    renderDashboard(data);
+                } else {
+                    console.warn('Dashboard 数据异常', data);
+                }
+            })
+            .catch(err => console.error('Dashboard 请求失败:', err));
+    }
+
+    // ==================== 获取趋势 + 暴雨事件 ====================
+    function fetchTrend() {
+        const minutes = getSelectedMinutes();
+        Promise.all([
+            fetch('/trend_data?minutes=' + minutes).then(r => r.json()),
+            fetch('/openweather_trend?minutes=' + minutes).then(r => r.json()),
+            fetch('/rain_events').then(r => r.json())
+        ]).then(([local, owm, events]) => {
+            const hasData = (local.status === 'success' && local.data.length > 0);
+            if (hasData) {
+                const times = local.data.map(item => item.timestamp);
+                const localTemps = local.data.map(item => item.temperature);
+                const localHumids = local.data.map(item => item.humidity);
+                const pressures = local.data.map(item => item.pressure);
+                const wetBulbs = local.data.map(item => item.wet_bulb || 0);
+
+                let owmTemps = [], owmHumids = [];
+                if (owm.status === 'success') {
+                    const owmMap = {};
+                    owm.data.forEach(item => { owmMap[item.timestamp] = item; });
+                    owmTemps = times.map(t => owmMap[t] ? owmMap[t].temperature : null);
+                    owmHumids = times.map(t => owmMap[t] ? owmMap[t].humidity : null);
+                } else {
+                    owmTemps = times.map(() => null);
+                    owmHumids = times.map(() => null);
+                }
+
+                let markData = [];
+                if (events.status === 'success') {
+                    events.events.forEach(ev => {
+                        if (times.indexOf(ev.start_time) !== -1) {
+                            markData.push({ xAxis: ev.start_time });
+                        }
+                    });
+                }
+
+                myChart.setOption({
+                    xAxis: { data: times },
+                    series: [
+                        { data: localTemps },
+                        { data: owmTemps },
+                        { data: localHumids },
+                        { data: owmHumids },
+                        { data: pressures },
+                        { data: wetBulbs }
+                    ],
+                    markLine: { data: markData }
+                });
+            } else {
+                myChart.setOption({
+                    xAxis: { data: [] },
+                    series: [
+                        { data: [] }, { data: [] }, { data: [] },
+                        { data: [] }, { data: [] }, { data: [] }
+                    ],
+                    markLine: { data: [] }
+                });
+            }
+        }).catch(err => console.error('趋势数据获取失败:', err));
+    }
+
+    // ==================== 按钮事件 ====================
+    function sendCommand(endpoint, successMsg) {
+        statusMsg.innerText = '请求中...';
+        fetch(endpoint, { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                statusMsg.innerText = data.message || successMsg;
+                fetchDashboard();
+                fetchTrend();
+            })
+            .catch(err => {
+                statusMsg.innerText = '请求失败: ' + err;
+            });
+    }
+
+    document.getElementById('rainStart').onclick = () => sendCommand('/rain_start', '暴雨开始已记录');
+    document.getElementById('rainEnd').onclick = () => sendCommand('/rain_end', '暴雨结束已记录');
+
+    refreshBtn.onclick = () => {
+        fetchDashboard();
+        fetchTrend();
+        statusMsg.innerText = '已刷新';
+        setTimeout(() => statusMsg.innerText = '等待操作', 2000);
+    };
+
+    // ==================== 时间范围变更 ====================
+    timeRangeSelect.addEventListener('change', fetchTrend);
+
+    // ==================== 定时循环 ====================
+    function scheduleRefresh() {
+        fetchDashboard();
+        fetchTrend();
+        setTimeout(scheduleRefresh, 5000);
+    }
+
+    window.addEventListener('resize', () => myChart.resize());
+
+    // 启动
+    scheduleRefresh();
+</script>
+</body>
+</html>
