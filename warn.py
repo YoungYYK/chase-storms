@@ -13,23 +13,6 @@ _last_high_temp_alert_temp = None
 _last_high_temp_alert_time = None
 _last_rain_alert_time = None         # 降雨前兆冷却
 
-# ---------- 数据库表初始化 ----------
-def init_alert_table(db_path):
-    conn = sqlite3.connect(db_path, timeout=20)
-    cursor = conn.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS alerts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            alert_time TEXT NOT NULL,
-            alert_type TEXT NOT NULL,
-            message TEXT NOT NULL,
-            details TEXT
-        )
-    """)
-    cursor.execute("CREATE INDEX IF NOT EXISTS idx_alert_time ON alerts(alert_time)")
-    conn.commit()
-    conn.close()
-
 # ---------- 数据库查询 ----------
 def get_pressure_trend(db_path, minutes):
     cutoff = (datetime.now() - timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
@@ -308,7 +291,7 @@ def is_high_temp_alert_enabled(db_path):
         if row:
             return row[0] == '1'
         return True  # 默认开启
-    except:
+    except Exception:
         return True  # 表不存在时默认开启
 
 def send_startup_notification():
@@ -334,8 +317,6 @@ def send_online_notification():
 def check_and_alert(db_path):
     global _last_alert_time, _last_high_temp_alert_temp, _last_high_temp_alert_time
     global _last_rain_alert_time, _was_offline, _last_offline_notification_time
-
-    init_alert_table(db_path)
 
     # 检查数据新鲜度
     fresh = is_data_fresh(db_path, max_age_seconds=300)
@@ -365,31 +346,19 @@ def check_and_alert(db_path):
             _was_offline = False
             _last_offline_notification_time = None
 
-    # ----- 1. 气压骤降预警（原有） -----
-    if _last_alert_time is not None:
-        cooldown_seconds = config.ALERT_COOLDOWN_MINUTES * 60
-        if (datetime.now() - _last_alert_time).total_seconds() < cooldown_seconds:
-            print(f"⏳ 气压骤降预警冷却中，距上次预警 {int((datetime.now() - _last_alert_time).total_seconds()/60)} 分钟")
-        else:
-            triggered, details = check_pressure_drop(db_path)
-            if triggered:
-                message = f"气压骤降 {details['drop']:.1f} hPa (过去{details['window_minutes']}分钟)"
-                log_alert(db_path, "pressure_drop", message, details)
-                send_alert(message, details)
-                _last_alert_time = datetime.now()
-            else:
-                if details and 'drop' in details:
-                    print(f"气压变化: {details['drop']:+.1f} hPa (窗口{details['window_minutes']}分钟)")
+    # ----- 1. 气压骤降预警 -----
+    if _last_alert_time is not None and \
+            (now - _last_alert_time).total_seconds() < config.ALERT_COOLDOWN_MINUTES * 60:
+        print(f"⏳ 气压骤降预警冷却中，距上次预警 {int((now - _last_alert_time).total_seconds()/60)} 分钟")
     else:
         triggered, details = check_pressure_drop(db_path)
         if triggered:
             message = f"气压骤降 {details['drop']:.1f} hPa (过去{details['window_minutes']}分钟)"
             log_alert(db_path, "pressure_drop", message, details)
             send_alert(message, details)
-            _last_alert_time = datetime.now()
-        else:
-            if details and 'drop' in details:
-                print(f"气压变化: {details['drop']:+.1f} hPa (窗口{details['window_minutes']}分钟)")
+            _last_alert_time = now
+        elif details and 'drop' in details:
+            print(f"气压变化: {details['drop']:+.1f} hPa (窗口{details['window_minutes']}分钟)")
 
     # ----- 2. 高温预警 -----
     if is_high_temp_alert_enabled(db_path):
@@ -407,28 +376,16 @@ def check_and_alert(db_path):
     else:
         print("🔕 高温预警已关闭，跳过检查")
 
-    # ----- 3. 降雨前兆预警（新逻辑） -----
-    if _last_rain_alert_time is not None:
-        cooldown_seconds = config.RAIN_ALERT_COOLDOWN * 60
-        if (datetime.now() - _last_rain_alert_time).total_seconds() < cooldown_seconds:
-            print(f"⏳ 降雨前兆预警冷却中，距上次预警 {int((datetime.now() - _last_rain_alert_time).total_seconds()/60)} 分钟")
-        else:
-            triggered, details = check_rain_precursor(db_path)
-            if triggered:
-                message = f"降雨前兆触发: {details}"
-                log_alert(db_path, "rain_precursor", message, details)
-                send_rain_precursor_alert(details)
-                _last_rain_alert_time = datetime.now()
-            else:
-                if details and 'pressure_diff' in details:
-                    print(f"降雨前兆检测: 气压变化 {details['pressure_diff']:+.1f} hPa, 湿度变化 {details['humidity_diff']:+.1f}%, OWM湿度 {details.get('owm_humidity', '无')}")
+    # ----- 3. 降雨前兆预警 -----
+    if _last_rain_alert_time is not None and \
+            (now - _last_rain_alert_time).total_seconds() < config.RAIN_ALERT_COOLDOWN * 60:
+        print(f"⏳ 降雨前兆预警冷却中，距上次预警 {int((now - _last_rain_alert_time).total_seconds()/60)} 分钟")
     else:
         triggered, details = check_rain_precursor(db_path)
         if triggered:
             message = f"降雨前兆触发: {details}"
             log_alert(db_path, "rain_precursor", message, details)
             send_rain_precursor_alert(details)
-            _last_rain_alert_time = datetime.now()
-        else:
-            if details and 'pressure_diff' in details:
-                print(f"降雨前兆检测: 气压变化 {details['pressure_diff']:+.1f} hPa, 湿度变化 {details['humidity_diff']:+.1f}%, OWM湿度 {details.get('owm_humidity', '无')}")
+            _last_rain_alert_time = now
+        elif details and 'pressure_diff' in details:
+            print(f"降雨前兆检测: 气压变化 {details['pressure_diff']:+.1f} hPa, 湿度变化 {details['humidity_diff']:+.1f}%, OWM湿度 {details.get('owm_humidity', '无')}")

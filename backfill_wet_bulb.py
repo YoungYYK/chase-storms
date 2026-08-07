@@ -1,5 +1,4 @@
 import sqlite3
-import math
 
 DB_NAME = "sensor_data.db"
 
@@ -19,7 +18,7 @@ def calc_wet_bulb(temperature, humidity, pressure):
              math.atan(RH - 1.676331) + \
              0.00391838 * (RH ** 1.5) * math.atan(0.023101 * RH) - \
              4.686035
-    except:
+    except Exception:
         Tw = T - (100 - RH) * 0.15
     if Tw > T:
         Tw = T - 0.1

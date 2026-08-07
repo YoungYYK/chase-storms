@@ -79,7 +79,8 @@ def main():
             timestamp TEXT NOT NULL,
             temperature REAL NOT NULL,
             pressure REAL NOT NULL,
-            humidity REAL NOT NULL
+            humidity REAL NOT NULL,
+            wet_bulb REAL NOT NULL DEFAULT 0.0
         )
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_sensor_timestamp ON sensor_data(timestamp)")

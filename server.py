@@ -43,6 +43,12 @@ def init_db():
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_sensor_timestamp ON sensor_data(timestamp)")
 
+    # 兼容旧库：若 sensor_data 缺 wet_bulb 列则自动添加（如旧迁移脚本建的表）
+    cursor.execute("PRAGMA table_info(sensor_data)")
+    columns = [col[1] for col in cursor.fetchall()]
+    if 'wet_bulb' not in columns:
+        cursor.execute("ALTER TABLE sensor_data ADD COLUMN wet_bulb REAL NOT NULL DEFAULT 0.0")
+
     # 2. OpenWeather 历史数据表
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS openweather_data (
@@ -135,7 +141,6 @@ def calc_wet_bulb(temperature, humidity, pressure):
     适用于温度 -20~50°C，相对湿度 1~100%
     返回湿球温度（摄氏度）
     """
-    import math
     T = temperature
     RH = humidity   # 注意：这里是百分比值，例如 46.24，不是小数！
     P = pressure    # hPa，本公式不需要气压，但保留接口
@@ -154,7 +159,7 @@ def calc_wet_bulb(temperature, humidity, pressure):
              math.atan(RH - 1.676331) + \
              0.00391838 * (RH ** 1.5) * math.atan(0.023101 * RH) - \
              4.686035
-    except:
+    except Exception:
         # 如果公式出错，回退到简单近似
         Tw = T - (100 - RH) * 0.15
 
@@ -184,18 +189,23 @@ def get_latest_record():
                 'wet_bulb': row[4] if row[4] is not None else 0.0
             }
         return None
-    except:
+    except Exception:
         return None
 
 def get_trend_data(minutes=30):
-    """从 sensor_data 获取最近 minutes 分钟的数据（含 wet_bulb）"""
-    cutoff = (datetime.now() - timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+    """从 sensor_data 获取最近 minutes 分钟的数据（含 wet_bulb）；minutes<=0 表示全部数据"""
     conn = sqlite3.connect(DB_NAME, timeout=20)
     cursor = conn.cursor()
-    cursor.execute(
-        "SELECT timestamp, temperature, pressure, humidity, wet_bulb FROM sensor_data WHERE timestamp >= ? ORDER BY timestamp ASC",
-        (cutoff,)
-    )
+    if minutes <= 0:
+        cursor.execute(
+            "SELECT timestamp, temperature, pressure, humidity, wet_bulb FROM sensor_data ORDER BY timestamp ASC"
+        )
+    else:
+        cutoff = (datetime.now() - timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute(
+            "SELECT timestamp, temperature, pressure, humidity, wet_bulb FROM sensor_data WHERE timestamp >= ? ORDER BY timestamp ASC",
+            (cutoff,)
+        )
     rows = cursor.fetchall()
     conn.close()
     records = []
@@ -446,7 +456,6 @@ def get_device_status_internal():
     conn.close()
     if not row:
         return None
-    from datetime import datetime
     last_heartbeat = datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S")
     now = datetime.now()
     seconds_ago = (now - last_heartbeat).total_seconds()
@@ -578,94 +587,21 @@ def latest_data():
 @app.route('/trend_data', methods=['GET'])
 def trend_data():
     minutes = request.args.get('minutes', default=60, type=int)
-    # 如果 minutes 为 0 或负数，表示查询全部数据
-    if minutes <= 0:
-        conn = sqlite3.connect(DB_NAME, timeout=20)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT timestamp, temperature, pressure, humidity, wet_bulb FROM sensor_data ORDER BY timestamp ASC"
-        )
-        rows = cursor.fetchall()
-        conn.close()
-        records = []
-        for row in rows:
-            records.append({
-                'timestamp': row[0],
-                'temperature': row[1],
-                'pressure': row[2],
-                'humidity': row[3],
-                'wet_bulb': row[4] if row[4] is not None else 0.0
-            })
-        return jsonify({"status": "success", "data": records})
-    else:
-        # 原有逻辑
-        cutoff = (datetime.now() - timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M:%S")
-        conn = sqlite3.connect(DB_NAME, timeout=20)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT timestamp, temperature, pressure, humidity, wet_bulb FROM sensor_data WHERE timestamp >= ? ORDER BY timestamp ASC",
-            (cutoff,)
-        )
-        rows = cursor.fetchall()
-        conn.close()
-        records = []
-        for row in rows:
-            records.append({
-                'timestamp': row[0],
-                'temperature': row[1],
-                'pressure': row[2],
-                'humidity': row[3],
-                'wet_bulb': row[4] if row[4] is not None else 0.0
-            })
-        return jsonify({"status": "success", "data": records})
+    records = get_trend_data(minutes)  # minutes<=0 表示全部数据
+    return jsonify({"status": "success", "data": records})
 
 @app.route('/openweather_trend', methods=['GET'])
 def openweather_trend():
     minutes = request.args.get('minutes', default=60, type=int)
-    # 如果 minutes <= 0，直接在路由里查询全部，避免调用 get_openweather_trend 时计算负值
-    if minutes <= 0:
-        conn = sqlite3.connect(DB_NAME, timeout=20)
-        cursor = conn.cursor()
-        cursor.execute("SELECT timestamp, temperature, humidity, pressure, wind_speed FROM openweather_data ORDER BY timestamp ASC")
-        rows = cursor.fetchall()
-        conn.close()
-        records = []
-        for row in rows:
-            records.append({
-                'timestamp': row[0],
-                'temperature': row[1],
-                'humidity': row[2],
-                'pressure': row[3],
-                'wind_speed': row[4]
-            })
-        return jsonify({"status": "success", "data": records})
-    else:
-        records = get_openweather_trend(minutes=minutes)
-        return jsonify({"status": "success", "data": records})
+    records = get_openweather_trend(minutes)  # 函数内部已处理 minutes<=0（全部数据）
+    return jsonify({"status": "success", "data": records})
 
 @app.route('/openweather', methods=['GET'])
 def openweather():
-    conn = sqlite3.connect(DB_NAME, timeout=20)
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT timestamp, temperature, humidity, pressure, wind_speed
-        FROM openweather_data
-        ORDER BY timestamp DESC
-        LIMIT 1
-    """)
-    row = cursor.fetchone()
-    conn.close()
+    row = get_latest_openweather()
     if row:
-        return jsonify({
-            "status": "success",
-            "temp": row[1],
-            "humidity": row[2],
-            "pressure": row[3],
-            "wind_speed": row[4],
-            "timestamp": row[0]
-        })
-    else:
-        return jsonify({"status": "error", "message": "暂无数据"}), 404
+        return jsonify({"status": "success", **row})
+    return jsonify({"status": "error", "message": "暂无数据"}), 404
 
 @app.route('/pressure_change', methods=['GET'])
 def pressure_change():
@@ -676,76 +612,17 @@ def pressure_change():
 
 @app.route('/device_status', methods=['GET'])
 def device_status():
-    conn = sqlite3.connect(DB_NAME, timeout=20)
-    cursor = conn.cursor()
-    cursor.execute("SELECT last_heartbeat, last_temperature, last_pressure, last_humidity, last_wet_bulb FROM device_status WHERE id = 1")
-    row = cursor.fetchone()
-    conn.close()
-    if not row:
+    device = get_device_status_internal()
+    if device is None:
         return jsonify({"status": "error", "message": "无设备状态"}), 404
-    
-    last_heartbeat = datetime.strptime(row[0], "%Y-%m-%d %H:%M:%S")
-    now = datetime.now()
-    seconds_ago = (now - last_heartbeat).total_seconds()
-    
-    if seconds_ago < 30:
-        status = "online"
-        status_text = "🟢 在线"
-    elif seconds_ago < 300:
-        status = "maybe_offline"
-        status_text = "🟡 可能离线"
-    else:
-        status = "offline"
-        status_text = "🔴 已离线"
-    
-    return jsonify({
-        "status": "success",
-        "last_heartbeat": row[0],
-        "seconds_ago": int(seconds_ago),
-        "device_status": status,
-        "device_status_text": status_text,
-        "last_temperature": row[1],
-        "last_pressure": row[2],
-        "last_humidity": row[3],
-        "last_wet_bulb": row[4] if row[4] is not None else 0.0
-    })
+    return jsonify({"status": "success", **device})
 
 @app.route('/wet_bulb_status', methods=['GET'])
 def wet_bulb_status():
-    record = get_latest_record()
-    if record is None or record['wet_bulb'] == 0.0:
+    info = get_wet_bulb_info()
+    if info is None:
         return jsonify({"status": "error", "message": "无数据"}), 404
-    
-    wb = record['wet_bulb']
-    
-    if wb < 15:
-        outdoor = "✅ 非常适宜户外运动"
-        ac = "❌ 不需要开空调"
-        comfort = "凉爽"
-    elif wb < 20:
-        outdoor = "✅ 适宜户外运动"
-        ac = "❌ 不需要开空调"
-        comfort = "舒适"
-    elif wb < 24:
-        outdoor = "⚠️ 注意补水，适合轻度运动"
-        ac = "💡 可以开空调/风扇"
-        comfort = "温暖"
-    elif wb < 28:
-        outdoor = "⚠️ 避免剧烈运动，注意防暑"
-        ac = "✅ 建议开空调"
-        comfort = "湿热"
-    else:
-        outdoor = "❌ 不宜户外活动，小心中暑"
-        ac = "✅ 强烈建议开空调"
-        comfort = "闷热"
-    
-    return jsonify({
-        "status": "success",
-        "wet_bulb": wb,
-        "comfort_level": comfort,
-        "outdoor_suggestion": outdoor,
-        "ac_suggestion": ac
-    })
+    return jsonify({"status": "success", **info})
 
 @app.route('/rain_start', methods=['POST'])
 def rain_start():
@@ -905,14 +782,12 @@ def rain_events():
 def shutdown():
     def shutdown_task():
         try:
-            import warn
             warn.send_bark_notification("🛑 服务器已关闭", f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
         except Exception as e:
             print(f"关机通知发送失败: {e}")
         time.sleep(0.5)
         os._exit(0)
-    
-    import threading
+
     threading.Thread(target=shutdown_task, daemon=False).start()
     return jsonify({"status": "success", "message": "服务器正在关闭..."})
 
