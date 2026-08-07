@@ -9,6 +9,10 @@ Set objShell = CreateObject("WScript.Shell")
 ' ----- 配置路径 -----
 ' 如果 Python 已加入 PATH，可直接用 "python"
 ' 如果使用虚拟环境，请指定虚拟环境中的 python.exe 路径
+' Auto-detect script directory
+Set fso = CreateObject("Scripting.FileSystemObject")
+baseDir = fso.GetParentFolderName(WScript.ScriptFullName)
+
 pythonPath = baseDir & "\.venv\Scripts\python.exe"   ' 虚拟环境
 ' pythonPath = "python"   ' 或使用系统 PATH 中的 python
 
@@ -17,8 +21,6 @@ scriptPath = baseDir & "\server.py"
 
 ' ----- 启动服务器（隐藏窗口） -----
 ' 参数 0 表示隐藏窗口，False 表示不等待脚本结束（异步）
-Set fso = CreateObject("Scripting.FileSystemObject")
-baseDir = fso.GetParentFolderName(WScript.ScriptFullName)
 If Not fso.FileExists(pythonPath) Then pythonPath = "python"
 objShell.Run """" & pythonPath & """ """ & scriptPath & """", 0, False
 
