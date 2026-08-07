@@ -20,6 +20,7 @@ venv/
 # CSV / logs（保留但不上传，如果仓库需要示例数据则去掉）
 *.csv
 *.txt
+!requirements.txt
 rain_end_log.txt
 
 # 雷达图（运行时生成）
