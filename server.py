@@ -763,10 +763,10 @@ def radar_info():
 
 @app.route('/rain_events', methods=['GET'])
 def rain_events():
-    """返回所有暴雨事件的时间列表，用于前端图表标记"""
+    """返回每个暴雨事件的开始时间（每个 event_id 一条），用于前端图表标记"""
     conn = sqlite3.connect(DB_NAME, timeout=20)
     cursor = conn.cursor()
-    cursor.execute("SELECT DISTINCT event_id, timestamp FROM rain_events ORDER BY timestamp ASC")
+    cursor.execute("SELECT event_id, MIN(timestamp) FROM rain_events GROUP BY event_id ORDER BY MIN(timestamp)")
     rows = cursor.fetchall()
     conn.close()
     events = []

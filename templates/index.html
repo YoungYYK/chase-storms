@@ -443,6 +443,25 @@
         return document.documentElement.getAttribute('data-theme') === 'dark' ? '#94a3b8' : '#1e293b';
     }
 
+    // 暴雨事件竖线标记（ECharts 的 markLine 必须配置在 series 内才会生效）
+    // 第一个 series 带「暴雨」标签，其余 series 只画线，避免多个标签重叠
+    const RAIN_MARK = {
+        data: [],
+        silent: true,
+        label: {
+            formatter: '暴雨',
+            fontSize: 11,
+            color: '#dc2626',
+            position: 'insideEndTop'
+        },
+        lineStyle: { color: '#dc2626', type: 'solid', width: 1.5 }
+    };
+    const RAIN_LINE = {
+        data: [],
+        silent: true,
+        lineStyle: { color: '#dc2626', type: 'solid', width: 1.5 }
+    };
+
     const option = {
         tooltip: {
             trigger: 'axis',
@@ -497,7 +516,8 @@
                 symbol: 'none',
                 lineStyle: { color: COLORS.localTemp, width: 2 },
                 itemStyle: { color: COLORS.localTemp },
-                areaStyle: { color: 'rgba(220,38,38,0.08)' }
+                areaStyle: { color: 'rgba(220,38,38,0.08)' },
+                markLine: RAIN_MARK
             },
             {
                 name: '室外温度',
@@ -507,7 +527,8 @@
                 symbol: 'none',
                 connectNulls: true,
                 lineStyle: { color: COLORS.owmTemp, width: 2, type: 'dashed' },
-                itemStyle: { color: COLORS.owmTemp }
+                itemStyle: { color: COLORS.owmTemp },
+                markLine: RAIN_LINE
             },
             {
                 name: '本地湿度',
@@ -517,7 +538,8 @@
                 symbol: 'none',
                 lineStyle: { color: COLORS.localHumid, width: 2 },
                 itemStyle: { color: COLORS.localHumid },
-                areaStyle: { color: 'rgba(37,99,235,0.08)' }
+                areaStyle: { color: 'rgba(37,99,235,0.08)' },
+                markLine: RAIN_LINE
             },
             {
                 name: '室外湿度',
@@ -527,7 +549,8 @@
                 symbol: 'none',
                 connectNulls: true,
                 lineStyle: { color: COLORS.owmHumid, width: 2, type: 'dashed' },
-                itemStyle: { color: COLORS.owmHumid }
+                itemStyle: { color: COLORS.owmHumid },
+                markLine: RAIN_LINE
             },
             {
                 name: '气压',
@@ -538,7 +561,8 @@
                 symbol: 'none',
                 lineStyle: { color: getPressureColor(), width: 2 },
                 itemStyle: { color: getPressureColor() },
-                areaStyle: { color: 'rgba(30,41,59,0.06)' }
+                areaStyle: { color: 'rgba(30,41,59,0.06)' },
+                markLine: RAIN_LINE
             },
             {
                 name: '湿球温度',
@@ -547,20 +571,10 @@
                 smooth: true,
                 symbol: 'none',
                 lineStyle: { color: COLORS.wetBulb, width: 2 },
-                itemStyle: { color: COLORS.wetBulb }
+                itemStyle: { color: COLORS.wetBulb },
+                markLine: RAIN_LINE
             }
-        ],
-        markLine: {
-            data: [],
-            silent: true,
-            label: {
-                formatter: '暴雨',
-                fontSize: 11,
-                color: '#dc2626',
-                position: 'insideEndTop'
-            },
-            lineStyle: { color: '#dc2626', type: 'solid', width: 1.5 }
-        }
+        ]
     };
     myChart.setOption(option);
 
@@ -816,10 +830,21 @@
                 }
 
                 let markData = [];
-                if (events.status === 'success') {
+                if (events.status === 'success' && times.length > 0) {
                     events.events.forEach(ev => {
-                        if (times.indexOf(ev.start_time) !== -1) {
-                            markData.push({ xAxis: ev.start_time });
+                        const t = ev.start_time;
+                        if (times.indexOf(t) !== -1) {
+                            markData.push({ xAxis: t });
+                        } else if (t >= times[0] && t <= times[times.length - 1]) {
+                            // 事件落在当前显示范围内，但缺少精确秒级数据 → 取最近数据点（容忍 5 分钟）
+                            let closest = times[0], minDiff = Infinity;
+                            for (const x of times) {
+                                const diff = Math.abs(Date.parse(x) - Date.parse(t));
+                                if (diff < minDiff) { minDiff = diff; closest = x; }
+                            }
+                            if (minDiff <= 5 * 60 * 1000) {
+                                markData.push({ xAxis: closest });
+                            }
                         }
                     });
                 }
@@ -827,23 +852,25 @@
                 myChart.setOption({
                     xAxis: { data: times },
                     series: [
-                        { data: localTemps },
-                        { data: owmTemps },
-                        { data: localHumids },
-                        { data: owmHumids },
-                        { data: pressures },
-                        { data: wetBulbs }
-                    ],
-                    markLine: { data: markData }
+                        { data: localTemps, markLine: { data: markData } },
+                        { data: owmTemps, markLine: { data: markData } },
+                        { data: localHumids, markLine: { data: markData } },
+                        { data: owmHumids, markLine: { data: markData } },
+                        { data: pressures, markLine: { data: markData } },
+                        { data: wetBulbs, markLine: { data: markData } }
+                    ]
                 });
             } else {
                 myChart.setOption({
                     xAxis: { data: [] },
                     series: [
-                        { data: [] }, { data: [] }, { data: [] },
-                        { data: [] }, { data: [] }, { data: [] }
-                    ],
-                    markLine: { data: [] }
+                        { data: [], markLine: { data: [] } },
+                        { data: [], markLine: { data: [] } },
+                        { data: [], markLine: { data: [] } },
+                        { data: [], markLine: { data: [] } },
+                        { data: [], markLine: { data: [] } },
+                        { data: [], markLine: { data: [] } }
+                    ]
                 });
             }
         }).catch(err => console.error('趋势数据获取失败:', err));
