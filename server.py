@@ -14,7 +14,6 @@ import time
 app = Flask(__name__, template_folder=os.path.join(os.getcwd(), 'templates'))
 
 # ---------- 从 config 读取全局设置 ----------
-SWAP_TEMP_HUMID = config.SWAP_TEMP_HUMID
 OWM_API_KEY = config.OWM_API_KEY
 OWM_LAT = config.OWM_LAT
 OWM_LON = config.OWM_LON
@@ -130,11 +129,6 @@ def init_db():
 init_db()
 
 # ---------- 辅助函数 ----------
-def maybe_swap(temp, humidity):
-    if SWAP_TEMP_HUMID:
-        return humidity, temp
-    return temp, humidity
-
 def calc_wet_bulb(temperature, humidity, pressure):
     """
     使用 Stull (2011) 公式计算湿球温度（摄氏度）
@@ -931,7 +925,6 @@ if __name__ == '__main__':
 
     print("===== 暴雨前兆数据服务器（生产模式）=====")
     print("访问 Web 控制台: http://<服务器IP>:4000/")
-    print(f"当前温度/湿度交换开关: {SWAP_TEMP_HUMID}")
     print("按 Ctrl+C 停止")
 
     try:

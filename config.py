@@ -29,9 +29,6 @@ DB_NAME = "sensor_data.db"          # 主数据库文件
 # ---------- 暴雨前记录时长 ----------
 ANALYSIS_HOURS = 2
 
-# ---------- 温度/湿度交换开关 ----------
-SWAP_TEMP_HUMID = False
-
 # ---------- CSV 备份 ----------
 OWM_CSV_BACKUP = "openweather_data.csv"
 RAIN_CSV_BACKUP = "rain_event.csv"
