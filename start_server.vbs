@@ -26,7 +26,7 @@ objShell.Run """" & pythonPath & """ """ & scriptPath & """", 0, False
 WScript.Sleep 2000   ' 等待2秒
 
 ' 简单的启动成功提示（弹窗，非必须）
-MsgBox "服务器已启动，请访问 http://localhost:4000", vbInformation, "暴雨前兆系统"
+MsgBox "服务器已启动，请访问 http://192.168.1.114:4000", vbInformation, "暴雨前兆系统"
 
 ' 释放对象
 Set objShell = Nothing

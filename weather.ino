@@ -8,7 +8,7 @@
 // ========== WiFi 和服务器设置 ==========
 const char* ssid = "你的WiFi名称";                  // 你的 WiFi 名称
 const char* password = "你的WiFi密码";              // 你的 WiFi 密码
-const char* serverUrl = "http://你的服务器IP:4000/data";  // 你的服务器地址
+const char* serverUrl = "http://192.168.1.114:4000/data";  // 你的服务器地址
 
 // ========== LED 引脚定义 ==========
 const int redPin = 15;    // 红灯 GPIO15

@@ -296,7 +296,7 @@ def is_high_temp_alert_enabled(db_path):
 
 def send_startup_notification():
     title = "🚀 暴雨前兆系统启动"
-    body = f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n内网地址：http://<服务器IP>:4000"
+    body = f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n内网地址：http://192.168.1.114:4000"
     send_bark_notification(title, body)
 
 # ---------- 离线通知 ----------

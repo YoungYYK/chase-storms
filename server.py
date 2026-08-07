@@ -799,7 +799,7 @@ if __name__ == '__main__':
         print(f"开机通知发送失败: {e}")
 
     print("===== 暴雨前兆数据服务器（生产模式）=====")
-    print("访问 Web 控制台: http://<服务器IP>:4000/")
+    print("访问 Web 控制台: http://192.168.1.114:4000/")
     print("按 Ctrl+C 停止")
 
     try:
