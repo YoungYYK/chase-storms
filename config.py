@@ -1,10 +1,22 @@
 # -*- coding: utf-8 -*-
 """
 配置文件 - 暴雨前兆数据采集系统
+
+敏感信息（API Key、推送 Key 等）一律从环境变量或 .env 文件读取，
+请勿在本文件中硬编码任何密钥。
 """
+import os
+
+# 若安装了 python-dotenv，则自动加载 .env 文件（推荐）
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 # ---------- OpenWeatherMap ----------
-OWM_API_KEY = "***REMOVED***"
+# 参考城市：成都 Chengdu（纬度 30.6667，经度 104.0667）
+OWM_API_KEY = os.environ.get("OWM_API_KEY", "")   # 从环境变量读取，必填
 OWM_LAT = 30.6667
 OWM_LON = 104.0667
 
@@ -32,7 +44,7 @@ ALERT_COOLDOWN_MINUTES = 30        # 同类型预警最小间隔（分钟）
 
 # ---------- Bark 推送配置 ----------
 BARK_ENABLED = True
-BARK_URL = "https://api.day.app/***REMOVED***"
+BARK_URL = os.environ.get("BARK_URL", "")   # 如 https://api.day.app/<你的Bark推送Key>
 
 # ---------- 高温预警配置 ----------
 HIGH_TEMP_THRESHOLD = 30.0          # 摄氏度，超过此值触发高温预警
@@ -41,6 +53,12 @@ HIGH_TEMP_COOLDOWN_MINUTES = 60     # 分钟，同一温度区间内不重复推
 # ---------- 设备离线通知配置 ----------
 OFFLINE_ALERT_COOLDOWN_MINUTES = 30   # 离线通知最小间隔（分钟）
 ONLINE_RECOVERY_NOTIFICATION = True   # 是否发送恢复通知
+
+# ---------- 雷达图配置 ----------
+RADAR_PAGE_URL = "https://www.nmc.cn/publish/radar/si-chuan/cheng-du.htm"   # 成都单站雷达页
+RADAR_IMAGE_PATH = "radar_chengdu.png"   # 本地保存的雷达图文件
+RADAR_FETCH_INTERVAL = 300               # 雷达图抓取间隔（秒），约 6 分钟更新一次
+RADAR_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
 
 # ---------- 生产环境配置 ----------
 ALERT_CHECK_INTERVAL = 60           # 预警检查间隔（秒），避免频繁读取数据库

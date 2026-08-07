@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, render_template
+from flask import Flask, request, jsonify, render_template, send_file
 from datetime import datetime, timedelta
 import csv
 import os
@@ -7,6 +7,7 @@ import math
 import sqlite3
 import config
 import warn
+import radar
 import threading
 import time
 
@@ -382,6 +383,10 @@ weather_thread = threading.Thread(target=fetch_openweather_background, daemon=Tr
 weather_thread.start()
 print("✅ OpenWeather 后台抓取已启动（间隔5分钟，带3次重试）")
 
+# ---------- 雷达图后台抓取 ----------
+radar.start_radar_fetching()
+print(f"✅ 雷达图后台抓取已启动（间隔 {config.RADAR_FETCH_INTERVAL} 秒）")
+
 
 def get_latest_openweather():
     """获取最新一条 OWM 记录（内部函数）"""
@@ -471,6 +476,21 @@ def get_device_status_internal():
         "last_wet_bulb": row[4] if row[4] is not None else 0.0
     }
 
+
+def get_rain_state():
+    """获取当前暴雨状态（是否处于暴雨中）"""
+    try:
+        conn = sqlite3.connect(DB_NAME, timeout=20)
+        cursor = conn.cursor()
+        cursor.execute("SELECT is_raining FROM rain_state WHERE id = 1")
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return {'is_raining': row[0] == 1}
+        return {'is_raining': False}
+    except Exception as e:
+        print(f"获取暴雨状态失败: {e}")
+        return {'is_raining': False}
 
 # ---------- 设置读写 ----------
 def get_setting(key, default=None):
@@ -798,6 +818,7 @@ def dashboard():
     device = get_device_status_internal()
     pressure_change = get_pressure_change_smoothed(hours=1, window=6)
     wet_bulb = get_wet_bulb_info()
+    rain = get_rain_state()
 
     if device is None:
         device = {
@@ -820,6 +841,7 @@ def dashboard():
         "device": device,
         "pressure_change": pressure_change,
         "wet_bulb": wet_bulb,
+        "rain": rain,
         "high_temp_alert_enabled": high_temp_enabled
     })
 
@@ -848,6 +870,25 @@ def update_settings():
         })
 
     return jsonify({"status": "error", "message": "未知设置项"}), 400
+
+@app.route('/rain_status', methods=['GET'])
+def rain_status():
+    """获取当前暴雨状态（用于前端显示是否已点击开始/结束）"""
+    state = get_rain_state()
+    return jsonify({"status": "success", "is_raining": state['is_raining']})
+
+@app.route('/radar_image', methods=['GET'])
+def radar_image():
+    """返回本地保存的最新雷达图"""
+    if os.path.isfile(config.RADAR_IMAGE_PATH):
+        return send_file(config.RADAR_IMAGE_PATH, mimetype='image/png')
+    return jsonify({"status": "error", "message": "雷达图暂不可用"}), 404
+
+@app.route('/radar_info', methods=['GET'])
+def radar_info():
+    """返回雷达图信息（更新时间等）"""
+    info = radar.get_radar_info()
+    return jsonify({"status": "success", **info})
 
 @app.route('/rain_events', methods=['GET'])
 def rain_events():
@@ -889,7 +930,7 @@ if __name__ == '__main__':
         print(f"开机通知发送失败: {e}")
 
     print("===== 暴雨前兆数据服务器（生产模式）=====")
-    print(f"访问 Web 控制台: http://***REMOVED***:4000/")
+    print("访问 Web 控制台: http://<服务器IP>:4000/")
     print(f"当前温度/湿度交换开关: {SWAP_TEMP_HUMID}")
     print("按 Ctrl+C 停止")
 

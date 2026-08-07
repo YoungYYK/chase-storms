@@ -216,6 +216,27 @@
             transform: none;
         }
 
+        /* ===== 暴雨状态显示 ===== */
+        .rain-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-weight: 600;
+            font-size: 15px;
+            background: var(--card-bg);
+            box-shadow: var(--card-shadow);
+            border: 2px solid transparent;
+            transition: 0.2s;
+        }
+        .rain-status.active {
+            border-color: var(--danger);
+            background: rgba(220,38,38,0.12);
+            color: var(--danger);
+        }
+        .rain-status-icon { font-size: 18px; }
+
         /* ===== Toggle 开关 ===== */
         .toggle-row {
             display: flex;
@@ -285,6 +306,31 @@
         .mt-1 { margin-top: 8px; }
         .text-muted { color: var(--muted); font-size: 13px; }
 
+        /* ===== 雷达图区域 ===== */
+        .radar-time {
+            font-size: 13px;
+            color: var(--muted);
+        }
+        .radar-img-wrap {
+            position: relative;
+            text-align: center;
+            min-height: 220px;
+            background: var(--bg);
+            border-radius: 10px;
+            padding: 8px;
+        }
+        .radar-img-wrap img {
+            max-width: 100%;
+            max-height: 640px;
+            border-radius: 8px;
+            margin: 0 auto;
+        }
+        .radar-placeholder {
+            padding: 70px 20px;
+            color: var(--muted);
+            font-size: 15px;
+        }
+
         /* 图例标记（暴雨事件线） */
         .legend-mark {
             display: inline-flex;
@@ -317,6 +363,10 @@
 
     <!-- 控制按钮 -->
     <div class="controls">
+        <div class="rain-status" id="rainStatus">
+            <span class="rain-status-icon" id="rainStatusIcon">☀️</span>
+            <span class="rain-status-text" id="rainStatusText">未下雨</span>
+        </div>
         <button class="btn-start" id="rainStart">暴雨开始</button>
         <button class="btn-end" id="rainEnd">暴雨结束</button>
         <div class="toggle-row">
@@ -357,8 +407,20 @@
         <div id="trendChart"></div>
     </div>
 
+    <!-- 雷达图 -->
+    <div class="chart-wrapper">
+        <div class="chart-header">
+            <span class="label">成都雷达图（中央气象台）</span>
+            <span class="radar-time" id="radarTime">加载中...</span>
+        </div>
+        <div class="radar-img-wrap" id="radarImgWrap">
+            <img id="radarImg" alt="成都雷达图" style="display:none;">
+            <div class="radar-placeholder" id="radarPlaceholder">雷达图加载中...</div>
+        </div>
+    </div>
+
     <div class="text-muted" style="text-align:center; margin-top:8px;">
-        数据来自本地传感器 + OpenWeather
+        数据来自本地传感器 + OpenWeather + 中央气象台雷达
     </div>
 </div>
 
@@ -524,6 +586,11 @@
     const timeRangeSelect = document.getElementById('timeRange');
     const refreshBtn = document.getElementById('refreshBtn');
     const highTempToggle = document.getElementById('highTempToggle');
+    const rainStartBtn = document.getElementById('rainStart');
+    const rainEndBtn = document.getElementById('rainEnd');
+    const rainStatusEl = document.getElementById('rainStatus');
+    const rainStatusIcon = document.getElementById('rainStatusIcon');
+    const rainStatusText = document.getElementById('rainStatusText');
 
     // ==================== 高温预警开关 ====================
     highTempToggle.addEventListener('change', () => {
@@ -609,10 +676,28 @@
         const device = data.device;
         const pressureChange = data.pressure_change;
         const wb = data.wet_bulb;
+        const rain = data.rain;
 
         // 同步高温预警开关状态
         if (data.high_temp_alert_enabled !== undefined) {
             highTempToggle.checked = data.high_temp_alert_enabled;
+        }
+
+        // 更新暴雨状态显示 + 按钮联动
+        if (rain) {
+            const isRaining = rain.is_raining;
+            if (isRaining) {
+                rainStatusEl.classList.add('active');
+                rainStatusIcon.textContent = '🌧️';
+                rainStatusText.textContent = '暴雨进行中';
+            } else {
+                rainStatusEl.classList.remove('active');
+                rainStatusIcon.textContent = '☀️';
+                rainStatusText.textContent = '未下雨';
+            }
+            // 暴雨中只能点结束，非暴雨中只能点开始
+            rainStartBtn.disabled = isRaining;
+            rainEndBtn.disabled = !isRaining;
         }
 
         // 更新基准时间（用于动态秒数）
@@ -779,8 +864,8 @@
             });
     }
 
-    document.getElementById('rainStart').onclick = () => sendCommand('/rain_start', '暴雨开始已记录');
-    document.getElementById('rainEnd').onclick = () => sendCommand('/rain_end', '暴雨结束已记录');
+    rainStartBtn.onclick = () => sendCommand('/rain_start', '暴雨开始已记录');
+    rainEndBtn.onclick = () => sendCommand('/rain_end', '暴雨结束已记录');
 
     refreshBtn.onclick = () => {
         fetchDashboard();
@@ -791,6 +876,43 @@
 
     // ==================== 时间范围变更 ====================
     timeRangeSelect.addEventListener('change', fetchTrend);
+
+    // ==================== 雷达图刷新 ====================
+    let lastRadarProduct = '__init__';  // 保证首次刷新一定会加载图片
+
+    function refreshRadar() {
+        fetch('/radar_info')
+            .then(res => res.json())
+            .then(data => {
+                if (data.status !== 'success') return;
+                const timeEl = document.getElementById('radarTime');
+                if (data.product_time_str) {
+                    timeEl.textContent = '时间: ' + data.product_time_str;
+                } else if (data.last_fetch_time_str) {
+                    timeEl.textContent = '更新于 ' + data.last_fetch_time_str;
+                } else {
+                    timeEl.textContent = '雷达图加载中...';
+                }
+                // 产品时间变化时才重新加载图片（避免重复下载）
+                if (data.product_time !== lastRadarProduct) {
+                    lastRadarProduct = data.product_time;
+                    const img = document.getElementById('radarImg');
+                    img.src = '/radar_image?t=' + Date.now();
+                }
+            })
+            .catch(err => console.error('雷达图信息获取失败:', err));
+    }
+
+    // 雷达图加载/失败状态切换
+    document.getElementById('radarImg').addEventListener('load', () => {
+        document.getElementById('radarImg').style.display = 'block';
+        document.getElementById('radarPlaceholder').style.display = 'none';
+    });
+    document.getElementById('radarImg').addEventListener('error', () => {
+        document.getElementById('radarImg').style.display = 'none';
+        document.getElementById('radarPlaceholder').style.display = 'block';
+        document.getElementById('radarPlaceholder').textContent = '雷达图暂不可用';
+    });
 
     // ==================== 定时循环 ====================
     function scheduleRefresh() {
@@ -803,6 +925,8 @@
 
     // 启动
     scheduleRefresh();
+    refreshRadar();
+    setInterval(refreshRadar, 60000);
 </script>
 </body>
 </html>

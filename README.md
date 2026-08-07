@@ -28,7 +28,7 @@
                                                         │
                                         ┌───────────────▼────────────────┐
                                         │   Web 控制台 (ECharts)          │
-                                        │   http://***REMOVED***:4000    │
+                                        │   http://<服务器IP>:4000        │
                                         │   - 实时仪表盘                 │
                                         │   - 环境趋势图表               │
                                         │   - 暴雨事件记录               │
@@ -133,10 +133,12 @@ cd chase-storms
 python -m venv .venv
 .venv\Scripts\activate
 
-# 安装依赖
-pip install flask waitress requests
+# 安装依赖（可选安装 python-dotenv 以支持 .env 文件）
+pip install flask waitress requests python-dotenv
 
-# 配置 config.py（修改 API Key、坐标等）
+# 复制环境变量模板并填写密钥（OpenWeather API Key、Bark 推送 Key 等）
+copy .env.example .env
+
 # 启动服务器
 python server.py
 ```
@@ -201,4 +203,4 @@ MIT License
 
 ---
 
-> **提示**：当前版本使用硬编码 API Key 和 WiFi 密码，仅限内网使用。如需公开发布，请将敏感信息移至环境变量。
+> **安全提示**：所有敏感信息（OpenWeather API Key、Bark 推送 Key、WiFi 密码等）请通过 `.env` 文件或环境变量配置，切勿硬编码或提交到仓库。`.env` 已被 `.gitignore` 排除。
