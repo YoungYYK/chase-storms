@@ -28,3 +28,6 @@ radar_*.png
 
 # Env
 .env
+*.db-shm
+backups/
+radar_frames/

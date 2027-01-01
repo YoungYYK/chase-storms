@@ -64,15 +64,19 @@ void setup() {
 
 void loop() {
   // ----- 读取传感器数据 -----
-  bmp.performReading();
+  if (!bmp.performReading()) {
+    Serial.println("BMP388 读取失败");
+    delay(5000);
+    return;
+  }
   float temp_bmp = bmp.temperature;
   float pressure = bmp.pressure / 100.0;  // hPa
   
   float temp_sht = sht31.readTemperature();
   float humidity = sht31.readHumidity();
 
-  if (isnan(temp_sht) || isnan(humidity)) {
-    Serial.println("SHT3x 读数异常，跳过本次发送");
+  if (!isfinite(temp_bmp) || !isfinite(pressure) || !isfinite(temp_sht) || !isfinite(humidity)) {
+    Serial.println("传感器读数异常，跳过本次发送");
     delay(5000);
     return;
   }
@@ -93,7 +97,7 @@ void loop() {
     
     int httpResponseCode = http.POST(jsonData);
     
-    if (httpResponseCode > 0) {
+    if (httpResponseCode >= 200 && httpResponseCode < 300) {
       Serial.print("数据发送成功，响应码: ");
       Serial.println(httpResponseCode);
       Serial.println("发送的数据: " + jsonData);

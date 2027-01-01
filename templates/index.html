@@ -330,6 +330,25 @@
             color: var(--muted);
             font-size: 15px;
         }
+        .radar-refresh-btn {
+            background: var(--bg);
+            border: 1px solid var(--muted);
+            color: var(--text);
+            border-radius: 20px;
+            padding: 5px 14px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.15s;
+            white-space: nowrap;
+        }
+        .radar-refresh-btn:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+        .radar-refresh-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
 
         /* 图例标记（暴雨事件线） */
         .legend-mark {
@@ -344,6 +363,83 @@
             height: 2px;
             background: var(--danger);
         }
+
+        /* ===== 暴雨事件记录列表 ===== */
+        .rain-event-list {
+            max-height: 420px;
+            overflow-y: auto;
+        }
+        .rain-event-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+            padding: 10px 4px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+        }
+        .rain-event-row:last-child { border-bottom: none; }
+        .rain-event-row.editing {
+            background: rgba(37, 99, 235, 0.06);
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .rain-event-main {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+        .rain-event-id {
+            font-family: Consolas, monospace;
+            font-size: 12px;
+            color: var(--muted);
+        }
+        .rain-event-time {
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .rain-event-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .ev-btn {
+            background: var(--bg);
+            border: 1px solid var(--muted);
+            color: var(--text);
+            border-radius: 16px;
+            padding: 4px 14px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: 0.15s;
+            white-space: nowrap;
+        }
+        .ev-btn:hover { border-color: var(--primary); color: var(--primary); }
+        .ev-btn.ev-save { background: var(--success); border-color: var(--success); color: white; }
+        .ev-btn.ev-save:hover { opacity: 0.85; color: white; }
+        .ev-btn.ev-cancel:hover { border-color: var(--danger); color: var(--danger); }
+        .ev-btn.ev-del:hover { border-color: var(--danger); color: var(--danger); }
+        .ev-input {
+            background: var(--bg);
+            border: 1px solid var(--muted);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 5px 8px;
+            font-size: 13px;
+            font-family: Consolas, monospace;
+        }
+        .ev-arrow { color: var(--muted); font-size: 13px; }
+        .insight-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:12px 0 }
+        .insight-row input[type=range] { flex:1; min-width:90px; accent-color:var(--primary) }
+        .insight-row select { max-width:100%; padding:6px; background:var(--bg); color:var(--text); border:1px solid #94a3b855; border-radius:8px }
+        .insight-info { color:var(--muted); font-size:14px; line-height:1.9; overflow-wrap:anywhere }
+        .insight-scroll { overflow-x:auto; margin:10px 0 }
+        .insight-scroll table { border-collapse:collapse; width:100%; white-space:nowrap; font-size:14px }
+        .insight-scroll td,.insight-scroll th { padding:10px; text-align:right; border-bottom:1px solid #94a3b833 }
+        .insight-scroll :is(th,td):first-child { text-align:left }
+        #radarMarker { position:absolute; width:13px; height:13px; border:2px solid white; background:#e11d48; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 0 2px #be123c99 }
+        #reviewChart { height:310px }
+        #reviewChart:not(.visible) { display:none }
     </style>
 </head>
 <body>
@@ -361,6 +457,7 @@
     <!-- 卡片区 -->
     <div class="grid" id="dashboardCards"></div>
 
+    <div id="insights" class="grid"></div>
     <!-- 控制按钮 -->
     <div class="controls">
         <div class="rain-status" id="rainStatus">
@@ -400,9 +497,13 @@
                     <option value="5760">四天</option>
                     <option value="7200">五天</option>
                     <option value="10080">一周</option>
-                    <option value="0">所有时间</option>
+                    <option value="0">近90天</option>
                 </select>
             </div>
+        </div>
+        <div id="trendNotice" class="insight-row" role="status" style="display:none">
+            <span class="insight-info"><span id="trendMessage"></span> <span id="trendLastSeen"></span></span>
+            <button class="radar-refresh-btn" id="trendHistory">查看近 90 天</button>
         </div>
         <div id="trendChart"></div>
     </div>
@@ -411,19 +512,66 @@
     <div class="chart-wrapper">
         <div class="chart-header">
             <span class="label">成都雷达图（中央气象台）</span>
-            <span class="radar-time" id="radarTime">加载中...</span>
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <span class="radar-time" id="radarTime">加载中...</span>
+                <button class="radar-refresh-btn" id="radarRefreshBtn">🔄 手动更新</button>
+            </div>
         </div>
         <div class="radar-img-wrap" id="radarImgWrap">
             <img id="radarImg" alt="成都雷达图" style="display:none;">
+            <span hidden id="radarMarker" title="成都参考点"></span>
             <div class="radar-placeholder" id="radarPlaceholder">雷达图加载中...</div>
+        </div>
+        <div class="insight-row">
+            <button id="play" class="radar-refresh-btn" disabled>播放</button>
+            <input id="timeline" aria-label="雷达回放时间轴" type="range" min="0" max="0" value="0" disabled>
+            <button id="latestFrame" class="radar-refresh-btn">最新</button>
+            <label class="insight-info"><input id="showPoint" type="checkbox" checked> 成都参考点</label>
         </div>
     </div>
 
+    <div class="chart-wrapper">
+        <div class="chart-header"><span class="label">暴雨复盘</span>
+            <button class="radar-refresh-btn" id="reviewBtn">对比曲线</button>
+        </div>
+        <div class="insight-row">
+            <select id="reviewA" aria-label="主事件"></select>
+            <select id="reviewB" aria-label="对比事件"></select>
+            <select id="reviewMetric" aria-label="复盘指标"><option>气压 (hPa)</option><option>温度 (°C)</option><option>湿度 (%)</option></select>
+        </div>
+        <div id="reviewChart"></div>
+        <div id="reviewText" class="insight-info">选择一至两场暴雨，以开始时间为零点对齐雨前 6 小时观测。</div>
+        <div id="reviewTable" class="insight-scroll"></div>
+        <div class="insight-row">
+            <strong>历史回测</strong>
+            <label>推送门槛 <output id="thresholdLabel">{{ threshold }}</output> 分</label>
+            <input aria-label="模拟推送门槛" id="threshold" type="range" min="5" max="100" step="5" value="{{ threshold }}">
+            <button class="radar-refresh-btn" id="testBtn">运行回测</button>
+        </div>
+        <div class="insight-info" id="testText">模拟门槛不影响实际推送。按分钟回放，匹配随后 60 分钟内的人工事件。</div>
+        <div class="insight-scroll" id="testTable"></div>
+    </div>
+    <!-- 暴雨事件记录 -->
+    <div class="chart-wrapper">
+        <div class="chart-header">
+            <span class="label">🌧️ 暴雨事件记录（可手动修正时间）</span>
+            <button class="radar-refresh-btn" id="addEventBtn">➕ 添加事件</button>
+        </div>
+        <div id="rainEventList">
+            <div class="text-muted" style="padding:10px 0;">加载中...</div>
+        </div>
+    </div>
+
+    <div class="chart-wrapper">
+        <div class="chart-header"><span class="label">运行状态</span></div>
+        <div id="operations" class="insight-info"></div>
+    </div>
     <div class="text-muted" style="text-align:center; margin-top:8px;">
         数据来自本地传感器 + OpenWeather + 中央气象台雷达
     </div>
 </div>
 
+<script src="/static/insights.js"></script>
 <script>
     // ==================== ECharts 初始化 ====================
     const chartDom = document.getElementById('trendChart');
@@ -514,6 +662,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 lineStyle: { color: COLORS.localTemp, width: 2 },
                 itemStyle: { color: COLORS.localTemp },
                 areaStyle: { color: 'rgba(220,38,38,0.08)' },
@@ -525,6 +674,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 connectNulls: true,
                 lineStyle: { color: COLORS.owmTemp, width: 2, type: 'dashed' },
                 itemStyle: { color: COLORS.owmTemp },
@@ -536,6 +686,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 lineStyle: { color: COLORS.localHumid, width: 2 },
                 itemStyle: { color: COLORS.localHumid },
                 areaStyle: { color: 'rgba(37,99,235,0.08)' },
@@ -547,6 +698,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 connectNulls: true,
                 lineStyle: { color: COLORS.owmHumid, width: 2, type: 'dashed' },
                 itemStyle: { color: COLORS.owmHumid },
@@ -559,6 +711,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 lineStyle: { color: getPressureColor(), width: 2 },
                 itemStyle: { color: getPressureColor() },
                 areaStyle: { color: 'rgba(30,41,59,0.06)' },
@@ -570,6 +723,7 @@
                 data: [],
                 smooth: true,
                 symbol: 'none',
+                sampling: 'lttb',
                 lineStyle: { color: COLORS.wetBulb, width: 2 },
                 itemStyle: { color: COLORS.wetBulb },
                 markLine: RAIN_LINE
@@ -583,7 +737,7 @@
         const color = getPressureColor();
         myChart.setOption({
             series: [
-                { lineStyle: { color } },
+                {},
                 {},
                 {},
                 {},
@@ -660,7 +814,9 @@
         if (!dot || !text || !secondsEl) return;
 
         // 更新秒数显示
-        secondsEl.textContent = secondsAgo + 's前';
+        secondsEl.textContent = secondsAgo >= 86400 ? Math.floor(secondsAgo / 86400) + ' 天前' :
+            secondsAgo >= 3600 ? Math.floor(secondsAgo / 3600) + ' 小时前' :
+            secondsAgo >= 60 ? Math.floor(secondsAgo / 60) + ' 分钟前' : secondsAgo + 's前';
 
         // 根据秒数更新状态（与后端逻辑一致）
         let statusClass, statusLabel;
@@ -686,6 +842,10 @@
     // ==================== 渲染卡片 ====================
     function renderDashboard(data) {
         const latest = data.latest;
+        // 设备刚恢复时，不必等整分钟轮询才显示前两个采样点。
+        if (waitingForTrend && latest && latest.timestamp !== lastDashboardSample) fetchTrend();
+        lastDashboardSample = latest?.timestamp;
+        document.getElementById('trendLastSeen').textContent = latest ? '本地最后上报：' + latest.timestamp : '';
         const owm = data.owm;
         const device = data.device;
         const pressureChange = data.pressure_change;
@@ -745,7 +905,7 @@
                 <span>风速 ${owm ? owm.wind_speed.toFixed(1) : '--'} m/s</span>
                 <span>湿度 ${owm ? owm.humidity : '--'}%</span>
             </div>
-            <div class="card-sub">${owm ? owm.timestamp : '暂无'}</div>
+            <div class="card-sub">${owm ? (owm.observed ? (owm.fresh ? '观测 ' : '已过期 ') + owm.observed : owm.timestamp) : '暂无'}</div>
         </div>`;
 
         // 卡片3：气压变化 + 设备状态（带动态更新的id）
@@ -753,7 +913,7 @@
         const changeColor = pressureChange !== null && pressureChange < -2 ? '#dc2626' : 'inherit';
         html += `<div class="card">
             <div class="card-title">气压变化</div>
-            <div class="card-value" style="color:${changeColor};">${changeVal}<small> hPa (1h)</small></div>
+            <div class="card-value" style="color:${changeColor};">${changeVal}<small> hPa/h</small></div>
             <div class="status-indicator">
                 <span class="status-dot online" id="statusDot"></span>
                 <span id="statusText">在线</span>
@@ -781,6 +941,7 @@
         }
 
         dashboardGrid.innerHTML = html;
+        insights.render(data);
 
         // 启动计时器（如果尚未启动）
         if (!statusTimer) startStatusTimer();
@@ -803,77 +964,93 @@
     }
 
     // ==================== 获取趋势 + 暴雨事件 ====================
-    function fetchTrend() {
+    let trendRequest = 0;
+    let waitingForTrend = false;
+    let lastDashboardSample;
+    const trendHistory = document.getElementById('trendHistory');
+    trendHistory.addEventListener('click', () => {
+        timeRangeSelect.value = '0';
+        fetchTrend();
+    });
+
+    function trendNotice(message) {
+        document.getElementById('trendMessage').textContent = message;
+        document.getElementById('trendNotice').style.display = message ? 'flex' : 'none';
+        trendHistory.hidden = getSelectedMinutes() === 0;
+    }
+
+    async function trendJSON(url) {
+        const response = await fetch(url);
+        const result = await response.json();
+        if (!response.ok || result.status !== 'success') throw new Error(url);
+        return result;
+    }
+
+    async function fetchTrend() {
+        const requestId = ++trendRequest;
         const minutes = getSelectedMinutes();
-        Promise.all([
-            fetch('/trend_data?minutes=' + minutes).then(r => r.json()),
-            fetch('/openweather_trend?minutes=' + minutes).then(r => r.json()),
-            fetch('/rain_events').then(r => r.json())
-        ]).then(([local, owm, events]) => {
-            const hasData = (local.status === 'success' && local.data.length > 0);
-            if (hasData) {
-                const times = local.data.map(item => item.timestamp);
-                const localTemps = local.data.map(item => item.temperature);
-                const localHumids = local.data.map(item => item.humidity);
-                const pressures = local.data.map(item => item.pressure);
-                const wetBulbs = local.data.map(item => item.wet_bulb || 0);
+        try {
+            const [local, events] = await Promise.all([
+                trendJSON('/trend_data?minutes=' + minutes),
+                trendJSON('/rain_events').catch(() => ({events: []}))
+            ]);
+            if (requestId !== trendRequest) return;
+            // 仅有一个本地点时保留外部观测时间轴，不用这个点替换整张图。
+            const count = local.data.length;
+            const externalOnly = count === 0;
+            let times = local.data.map(item => item.timestamp);
+            let readings = local.data, owm = local.owm;
+            if (count < 2) {
+                const outdoor = await trendJSON('/openweather_trend?minutes=' + minutes);
+                if (requestId !== trendRequest) return;
+                const byTime = new Map(outdoor.data.map(item => [item.timestamp, item]));
+                times = [...new Set([...times, ...byTime.keys()])].sort();
+                owm = times.map(t => byTime.get(t));
+                readings = times.map(t => t === local.data[0]?.timestamp ? local.data[0] : null);
+            }
+            waitingForTrend = count < 2;
+            trendNotice(!times.length ? '所选时段没有观测数据。' :
+                externalOnly ? '所选时段无本地数据，当前仅显示 OpenWeather 温湿度和气压。' :
+                count === 1 ? '当前只有一个本地观测点，收到第二个点后会自动连线。' : '');
 
-                let owmTemps = [], owmHumids = [];
-                if (owm.status === 'success') {
-                    const owmMap = {};
-                    owm.data.forEach(item => { owmMap[item.timestamp] = item; });
-                    owmTemps = times.map(t => owmMap[t] ? owmMap[t].temperature : null);
-                    owmHumids = times.map(t => owmMap[t] ? owmMap[t].humidity : null);
-                } else {
-                    owmTemps = times.map(() => null);
-                    owmHumids = times.map(() => null);
-                }
-
-                let markData = [];
-                if (events.status === 'success' && times.length > 0) {
-                    events.events.forEach(ev => {
-                        const t = ev.start_time;
-                        if (times.indexOf(t) !== -1) {
-                            markData.push({ xAxis: t });
-                        } else if (t >= times[0] && t <= times[times.length - 1]) {
-                            // 事件落在当前显示范围内，但缺少精确秒级数据 → 取最近数据点（容忍 5 分钟）
-                            let closest = times[0], minDiff = Infinity;
-                            for (const x of times) {
-                                const diff = Math.abs(Date.parse(x) - Date.parse(t));
-                                if (diff < minDiff) { minDiff = diff; closest = x; }
-                            }
-                            if (minDiff <= 5 * 60 * 1000) {
-                                markData.push({ xAxis: closest });
-                            }
-                        }
-                    });
-                }
-
-                myChart.setOption({
-                    xAxis: { data: times },
-                    series: [
-                        { data: localTemps, markLine: { data: markData } },
-                        { data: owmTemps, markLine: { data: markData } },
-                        { data: localHumids, markLine: { data: markData } },
-                        { data: owmHumids, markLine: { data: markData } },
-                        { data: pressures, markLine: { data: markData } },
-                        { data: wetBulbs, markLine: { data: markData } }
-                    ]
-                });
-            } else {
-                myChart.setOption({
-                    xAxis: { data: [] },
-                    series: [
-                        { data: [], markLine: { data: [] } },
-                        { data: [], markLine: { data: [] } },
-                        { data: [], markLine: { data: [] } },
-                        { data: [], markLine: { data: [] } },
-                        { data: [], markLine: { data: [] } },
-                        { data: [], markLine: { data: [] } }
-                    ]
+            const markData = [];
+            if (times.length > 0) {
+                events.events.forEach(ev => {
+                    const t = ev.start_time;
+                    if (!t || t < times[0] || t > times[times.length - 1]) return;
+                    let closest = times[0], minDiff = Infinity;
+                    for (const x of times) {
+                        const diff = Math.abs(Date.parse(x) - Date.parse(t));
+                        if (diff < minDiff) { minDiff = diff; closest = x; }
+                    }
+                    if (minDiff <= (minutes === 0 ? 30 : 5) * 60 * 1000) {
+                        markData.push({ xAxis: closest });
+                    }
                 });
             }
-        }).catch(err => console.error('趋势数据获取失败:', err));
+
+            const columns = [
+                readings.map(item => item?.temperature ?? null),
+                owm.map(item => item?.temperature ?? null),
+                readings.map(item => item?.humidity ?? null),
+                owm.map(item => item?.humidity ?? null),
+                (externalOnly ? owm : readings).map(item => item?.pressure ?? null),
+                readings.map(item => item?.wet_bulb ?? null)
+            ];
+            myChart.setOption({
+                legend: { data: externalOnly ? ['室外温度','室外湿度','气压'] : option.legend.data },
+                xAxis: { data: times, axisLabel: { formatter: v => minutes === 0 ? v.slice(5,10) : v.slice(11,16) } },
+                series: columns.map(data => ({
+                    data, symbol: data.filter(Number.isFinite).length === 1 ? 'circle' : 'none',
+                    showAllSymbol: true, markLine: { data: markData }
+                }))
+            });
+        } catch (err) {
+            if (requestId !== trendRequest) return;
+            myChart.setOption({ xAxis: { data: [] }, series: option.series.map(() => ({data: [], markLine: {data: []}})) });
+            trendNotice('趋势数据加载失败，请点击刷新重试。');
+            console.error('趋势数据获取失败:', err);
+        }
     }
 
     // ==================== 按钮事件 ====================
@@ -885,6 +1062,7 @@
                 statusMsg.innerText = data.message || successMsg;
                 fetchDashboard();
                 fetchTrend();
+                fetchRainEvents();
             })
             .catch(err => {
                 statusMsg.innerText = '请求失败: ' + err;
@@ -905,55 +1083,171 @@
     timeRangeSelect.addEventListener('change', fetchTrend);
 
     // ==================== 雷达图刷新 ====================
-    let lastRadarProduct = '__init__';  // 保证首次刷新一定会加载图片
+    // ==================== 暴雨事件列表（可手动编辑时间） ====================
+    let eventsCache = [];
+    let editingEventId = null;   // 当前处于编辑态的事件 ID；'__new__' 表示添加模式
 
-    function refreshRadar() {
-        fetch('/radar_info')
-            .then(res => res.json())
-            .then(data => {
-                if (data.status !== 'success') return;
-                const timeEl = document.getElementById('radarTime');
-                if (data.product_time_str) {
-                    timeEl.textContent = '时间: ' + data.product_time_str;
-                } else if (data.last_fetch_time_str) {
-                    timeEl.textContent = '更新于 ' + data.last_fetch_time_str;
-                } else {
-                    timeEl.textContent = '雷达图加载中...';
-                }
-                // 产品时间变化时才重新加载图片（避免重复下载）
-                if (data.product_time !== lastRadarProduct) {
-                    lastRadarProduct = data.product_time;
-                    const img = document.getElementById('radarImg');
-                    img.src = '/radar_image?t=' + Date.now();
-                }
-            })
-            .catch(err => console.error('雷达图信息获取失败:', err));
+    function tsToLocalInput(ts) {
+        // "2026-08-18 21:00:00" -> "2026-08-18T21:00"（datetime-local 用）
+        return ts ? ts.replace(' ', 'T') : '';
+    }
+    function localInputToTs(v) {
+        // "2026-08-18T21:00" -> "2026-08-18 21:00:00"；空值返回 ''
+        if (!v) return '';
+        let s = v.replace('T', ' ');
+        if (s.length === 16) s += ':00';
+        return s;
     }
 
-    // 雷达图加载/失败状态切换
-    document.getElementById('radarImg').addEventListener('load', () => {
-        document.getElementById('radarImg').style.display = 'block';
-        document.getElementById('radarPlaceholder').style.display = 'none';
+    function renderRainEvents(events) {
+        const el = document.getElementById('rainEventList');
+        if (!events || events.length === 0) {
+            el.innerHTML = '<div class="text-muted" style="padding:10px 0;">暂无暴雨事件记录，可点击右上角"添加事件"手动补录</div>';
+            return;
+        }
+        let html = '';
+        events.forEach(ev => {
+            if (ev.event_id === editingEventId) {
+                html += `
+                <div class="rain-event-row editing" data-id="${ev.event_id}">
+                    <span class="rain-event-id">${ev.event_id === '__new__' ? '新事件' : ev.event_id}</span>
+                    <input type="datetime-local" step="1" class="ev-input ev-start" value="${tsToLocalInput(ev.start_time)}">
+                    <span class="ev-arrow">→</span>
+                    <input type="datetime-local" step="1" class="ev-input ev-end" value="${tsToLocalInput(ev.end_time)}">
+                    <button class="ev-btn ev-save">保存</button>
+                    <button class="ev-btn ev-cancel">取消</button>
+                </div>`;
+            } else {
+                html += `
+                <div class="rain-event-row" data-id="${ev.event_id}">
+                    <div class="rain-event-main">
+                        <span class="rain-event-id">${ev.event_id}</span>
+                        <span class="rain-event-time">🌧 ${ev.start_time || '—'} → ${ev.end_time || '—'}</span>
+                    </div>
+                    <div class="rain-event-actions">
+                        <button class="ev-btn" data-act="edit">✏️ 编辑</button>
+                        <button class="ev-btn ev-del" data-act="del">🗑 删除</button>
+                    </div>
+                </div>`;
+            }
+        });
+        el.innerHTML = html;
+    }
+
+    function fetchRainEvents() {
+        fetch('/rain_events')
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    eventsCache = data.events || [];
+                    insights.events(eventsCache);
+                    if (!editingEventId) renderRainEvents(eventsCache);
+                }
+            })
+            .catch(err => console.error('暴雨事件列表获取失败:', err));
+    }
+
+    function saveRainEvent(row) {
+        const isNew = row.dataset.id === '__new__';
+        const startVal = localInputToTs(row.querySelector('.ev-start').value);
+        const endVal = localInputToTs(row.querySelector('.ev-end').value);
+        if (!startVal && !endVal) {
+            statusMsg.innerText = '请至少填写一个时间';
+            return;
+        }
+        const endpoint = isNew ? '/rain_events/create' : '/rain_events/update';
+        const body = isNew
+            ? { start_time: startVal, end_time: endVal || null }
+            : { event_id: row.dataset.id, start_time: startVal || null, end_time: endVal || null };
+        fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        })
+        .then(res => res.json())
+        .then(data => {
+            statusMsg.innerText = data.message || '已保存';
+            if (data.status === 'success') {
+                editingEventId = null;
+                fetchRainEvents();
+                fetchTrend();   // 更新图表上的暴雨竖线
+            }
+            setTimeout(() => statusMsg.innerText = '等待操作', 2500);
+        })
+        .catch(err => {
+            statusMsg.innerText = '保存失败: ' + err;
+        });
+    }
+
+    function deleteRainEvent(eventId) {
+        if (!confirm(`确认删除暴雨事件 ${eventId}？（快照数据也会一并删除）`)) return;
+        fetch('/rain_events/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ event_id: eventId })
+        })
+        .then(res => res.json())
+        .then(data => {
+            statusMsg.innerText = data.message || '已删除';
+            fetchRainEvents();
+            fetchTrend();
+            setTimeout(() => statusMsg.innerText = '等待操作', 2500);
+        })
+        .catch(err => statusMsg.innerText = '删除失败: ' + err);
+    }
+
+    // 事件列表的按钮事件（委托）
+    document.getElementById('rainEventList').addEventListener('click', (e) => {
+        const btn = e.target.closest('.ev-btn');
+        if (!btn) return;
+        const row = btn.closest('.rain-event-row');
+        if (!row) return;
+        const id = row.dataset.id;
+        if (btn.classList.contains('ev-save')) {
+            saveRainEvent(row);
+        } else if (btn.classList.contains('ev-cancel')) {
+            editingEventId = null;
+            renderRainEvents(eventsCache);
+        } else if (btn.dataset.act === 'edit') {
+            editingEventId = id;
+            renderRainEvents(eventsCache);
+        } else if (btn.dataset.act === 'del') {
+            deleteRainEvent(id);
+        }
     });
-    document.getElementById('radarImg').addEventListener('error', () => {
-        document.getElementById('radarImg').style.display = 'none';
-        document.getElementById('radarPlaceholder').style.display = 'block';
-        document.getElementById('radarPlaceholder').textContent = '雷达图暂不可用';
+
+    // 添加事件：插入一个空的编辑行
+    document.getElementById('addEventBtn').addEventListener('click', () => {
+        editingEventId = '__new__';
+        document.getElementById('rainEventList').innerHTML = `
+            <div class="rain-event-row editing" data-id="__new__">
+                <span class="rain-event-id">新事件（开始时间必填）</span>
+                <input type="datetime-local" step="1" class="ev-input ev-start">
+                <span class="ev-arrow">→</span>
+                <input type="datetime-local" step="1" class="ev-input ev-end">
+                <button class="ev-btn ev-save">保存</button>
+                <button class="ev-btn ev-cancel">取消</button>
+            </div>`;
     });
 
     // ==================== 定时循环 ====================
+    // 仪表盘数据小，5 秒轮询保持实时；趋势数据虽已降采样但仍相对较重，
+    // 改为 60 秒轮询 + 切换时间范围 / 手动刷新时立即更新
     function scheduleRefresh() {
         fetchDashboard();
         fetchTrend();
-        setTimeout(scheduleRefresh, 5000);
+        fetchRainEvents();
+        setInterval(fetchDashboard, 5000);
+        setInterval(fetchTrend, 60000);
+        setInterval(fetchRainEvents, 60000);
     }
 
     window.addEventListener('resize', () => myChart.resize());
 
     // 启动
     scheduleRefresh();
-    refreshRadar();
-    setInterval(refreshRadar, 60000);
+    insights.refresh();
+    setInterval(insights.refresh, 60000);
 </script>
 </body>
 </html>

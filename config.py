@@ -72,3 +72,19 @@ RAIN_HUMIDITY_RISE_THRESHOLD = 10.0         # 百分比
 OPENWEATHER_HUMIDITY_THRESHOLD = 90.0       # 百分比
 # 冷却时间
 RAIN_ALERT_COOLDOWN = 30               # 分钟
+
+# 数据可靠性与归档
+OWM_MAX_AGE_MINUTES = 20
+BARK_ATTEMPTS = 3
+BACKUP_DIR = 'backups'
+BACKUP_KEEP = 7
+RADAR_DIR = 'radar_frames'
+RADAR_KEEP = 20
+RADAR_MAX_AGE_MINUTES = 25
+# 成都单站 924 × 734 底图中市区参考点（像素），换站时重新标定
+RADAR_POINT = (308, 298)
+RAIN_SCORE_THRESHOLD = 30  # 关注级即推送
+RAIN_SCORE_HUMIDITY_RISE = 7.0
+RAIN_TEMP_DROP = 2.0
+RAIN_SPREAD_DROP = 1.5
+RAIN_WEIGHTS = dict(pressure=30, humidity=20, cooling=15, spread=10, external=5, radar=20)
